@@ -18,6 +18,8 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'assets/pizza-intro.wav',
+          'assets/cart-pop.wav',
         ],
         manifest: {
           id: '/',
@@ -53,7 +55,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}'],
+          globPatterns: [
+            '**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,wav,woff,woff2}',
+          ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

@@ -1,11 +1,19 @@
 import React from 'react';
-import {Download, Share, PlusSquare, X, Smartphone} from 'lucide-react';
-import {motion, AnimatePresence} from 'motion/react';
+import {
+  Download,
+  ExternalLink,
+  PlusSquare,
+  Share,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import {AnimatePresence, motion} from 'motion/react';
 
 interface PWAInstallModalProps {
   open: boolean;
   onClose: () => void;
   isIOS: boolean;
+  isInAppBrowser: boolean;
   isInstallable: boolean;
   onInstallAndroid: () => Promise<boolean>;
 }
@@ -14,6 +22,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   open,
   onClose,
   isIOS,
+  isInAppBrowser,
   isInstallable,
   onInstallAndroid,
 }) => {
@@ -33,7 +42,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
             exit={{y: '100%', opacity: 0}}
             transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl border border-[#F5ECD9]/15 bg-[#1D1815] p-6 pb-8 text-[#F5ECD9] shadow-2xl sm:rounded-3xl"
+            className="w-full max-w-md rounded-t-3xl border border-[#F5ECD9]/15 bg-[#1D1815] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-[#F5ECD9] shadow-2xl sm:rounded-3xl"
           >
             <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#F5ECD9]/20 sm:hidden" />
 
@@ -49,7 +58,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     Instalar Pizza Nostra
                   </h3>
                   <p className="text-xs text-[#F5ECD9]/65">
-                    Acceso directo sin navegador y carta offline
+                    Acceso directo en tu pantalla de inicio
                   </p>
                 </div>
               </div>
@@ -66,8 +75,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
             {isInstallable && !isIOS ? (
               <div className="mt-5 space-y-4">
                 <p className="text-sm leading-relaxed text-[#F5ECD9]/80">
-                  Instala la app en tu pantalla de inicio para pedir tus pizzas
-                  en un toque, incluso con señal débil.
+                  Instala la app en tu celular con un solo toque para ver la
+                  carta incluso sin conexión y pedir más rápido por WhatsApp.
                 </p>
                 <button
                   type="button"
@@ -75,7 +84,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     const accepted = await onInstallAndroid();
                     if (accepted) onClose();
                   }}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F27A1A] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#F27A1A]/25 transition active:scale-[0.98]"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#F27A1A] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#F27A1A]/25 transition active:scale-[0.98]"
                 >
                   <Download className="h-4 w-4" />
                   Instalar en mi celular
@@ -83,10 +92,24 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
               </div>
             ) : (
               <div className="mt-5 space-y-3">
+                {isInAppBrowser && (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#F27A1A]/35 bg-[#F27A1A]/15 p-3 text-xs text-[#F5ECD9]">
+                    <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-[#F27A1A]" />
+                    <p>
+                      Si abriste el QR desde WhatsApp, Instagram o un lector QR,
+                      toca el menú y elige{' '}
+                      <strong>
+                        {isIOS ? 'Abrir en Safari' : 'Abrir en Chrome'}
+                      </strong>{' '}
+                      para poder instalar la app.
+                    </p>
+                  </div>
+                )}
+
                 <p className="text-sm leading-relaxed text-[#F5ECD9]/80">
                   {isIOS
-                    ? 'En iPhone o iPad, agrega Pizza Nostra a tu pantalla de inicio en 2 pasos:'
-                    : 'Agrega Pizza Nostra a tu pantalla de inicio desde el menú de tu navegador:'}
+                    ? 'En iPhone o iPad, instala Pizza Nostra en 2 pasos:'
+                    : 'Instala Pizza Nostra en tu Android en 2 pasos:'}
                 </p>
 
                 <div className="space-y-2.5 rounded-2xl border border-[#F5ECD9]/10 bg-black/25 p-4 text-sm">
@@ -101,11 +124,14 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     <p className="text-[#F5ECD9]/90">
                       {isIOS ? (
                         <>
-                          1. Toca el botón <strong className="text-white">Compartir</strong> en la barra de Safari.
+                          1. Toca el botón{' '}
+                          <strong className="text-white">Compartir</strong> en la
+                          barra de Safari.
                         </>
                       ) : (
                         <>
-                          1. Abre el menú <strong className="text-white">⋮</strong> de Chrome o Edge.
+                          1. Toca el menú <strong className="text-white">⋮</strong>{' '}
+                          arriba a la derecha en Chrome.
                         </>
                       )}
                     </p>

@@ -1,6 +1,6 @@
 import React, {useEffect} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
-import {playSplashEntranceSound, unlockAudioSync} from '../utils/pizzaAudio';
+import {playSplashEntranceSound} from '../utils/pizzaAudio';
 
 interface SplashScreenProps {
   visible: boolean;
@@ -38,7 +38,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   }, [visible]);
 
   const handleTapSplash = () => {
-    unlockAudioSync();
     void playSplashEntranceSound(true);
     onSkip?.();
   };
