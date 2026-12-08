@@ -1,5 +1,6 @@
 let audioCtx: AudioContext | null = null;
 let splashPlayed = false;
+let splashActive = true;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -15,7 +16,36 @@ function getAudioContext(): AudioContext | null {
 }
 
 /**
- * Physical-modeling Karplus-Strong plucked acoustic string (sounds like a real nylon guitar / ukulele, not a synth beep).
+ * Synchronously resumes AudioContext & plays a 1-sample silent buffer inside a trusted gesture.
+ * Essential for iOS Safari & Chrome Mobile on fresh production domains (e.g. Vercel).
+ */
+export function unlockAudioSync(): AudioContext | null {
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore if buffer playback fails before unlock
+  }
+
+  return ctx;
+}
+
+export function markSplashClosed(): void {
+  splashActive = false;
+}
+
+/**
+ * Physical-modeling Karplus-Strong plucked acoustic string (sounds like a real nylon guitar / ukulele).
  */
 function createPluckedStringBuffer(
   ctx: AudioContext,
@@ -29,7 +59,6 @@ function createPluckedStringBuffer(
   const buffer = ctx.createBuffer(1, totalSamples, sampleRate);
   const data = buffer.getChannelData(0);
 
-  // Initial warm pluck excitation (smoothed noise for nylon warmth)
   let prevNoise = 0;
   for (let i = 0; i < period; i++) {
     const raw = Math.random() * 2 - 1;
@@ -37,7 +66,6 @@ function createPluckedStringBuffer(
     data[i] = prevNoise;
   }
 
-  // String damping loop
   const decay = 0.9965;
   for (let i = period; i < totalSamples; i++) {
     const current = data[i - period];
@@ -45,7 +73,6 @@ function createPluckedStringBuffer(
     data[i] = decay * (brightness * current + (1 - brightness) * previous);
   }
 
-  // Smooth tail fade out
   const fadeSamples = Math.min(2000, Math.floor(totalSamples * 0.2));
   for (let i = 0; i < fadeSamples; i++) {
     const idx = totalSamples - 1 - i;
@@ -77,7 +104,6 @@ function playGuitarStrum(
     filter.connect(gain);
     gain.connect(ctx.destination);
 
-    // Natural staggered human guitar strum (22ms per string)
     src.start(startTime + idx * 0.022);
   });
 }
@@ -104,13 +130,32 @@ function playSoftWelcomeBell(
   osc.stop(startTime + 1.2);
 }
 
+function scheduleEntranceStrum(ctx: AudioContext) {
+  if (splashPlayed) return;
+  splashPlayed = true;
+  const now = ctx.currentTime + 0.04;
+
+  playGuitarStrum(ctx, [196.0, 246.94, 293.66, 392.0, 493.88], now, 1.1, 0.14);
+  playGuitarStrum(ctx, [261.63, 329.63, 392.0, 523.25], now + 0.55, 1.0, 0.13);
+  playGuitarStrum(ctx, [293.66, 369.99, 440.0, 587.33], now + 1.05, 1.0, 0.13);
+  playGuitarStrum(
+    ctx,
+    [196.0, 246.94, 293.66, 392.0, 783.99],
+    now + 1.55,
+    1.9,
+    0.15,
+  );
+  playSoftWelcomeBell(ctx, now + 1.95, 1567.98, 0.045);
+}
+
 /**
- * Plays a short, cheerful, natural acoustic guitar/ukulele welcome strum + crisp bell chime.
+ * Plays the acoustic guitar/ukulele welcome strum.
+ * Works both automatically (when allowed) and synchronously inside a user tap.
  */
-export async function playSplashEntranceSound(): Promise<boolean> {
+export async function playSplashEntranceSound(fromGesture = false): Promise<boolean> {
   if (splashPlayed) return true;
 
-  const ctx = getAudioContext();
+  const ctx = fromGesture ? unlockAudioSync() : getAudioContext();
   if (!ctx) return false;
 
   if (ctx.state === 'suspended') {
@@ -125,48 +170,55 @@ export async function playSplashEntranceSound(): Promise<boolean> {
     return false;
   }
 
-  splashPlayed = true;
-  const now = ctx.currentTime + 0.05;
-
-  // Cheerful upbeat acoustic strum progression: G -> C -> D -> G
-  playGuitarStrum(ctx, [196.0, 246.94, 293.66, 392.0, 493.88], now, 1.1, 0.14);
-  playGuitarStrum(ctx, [261.63, 329.63, 392.0, 523.25], now + 0.55, 1.0, 0.13);
-  playGuitarStrum(ctx, [293.66, 369.99, 440.0, 587.33], now + 1.05, 1.0, 0.13);
-  playGuitarStrum(ctx, [196.0, 246.94, 293.66, 392.0, 783.99], now + 1.55, 1.9, 0.15);
-
-  // Subtle inviting counter bell ding at the end
-  playSoftWelcomeBell(ctx, now + 1.95, 1567.98, 0.045);
-
+  scheduleEntranceStrum(ctx);
   return true;
 }
 
 /**
- * Silently unlocks Web Audio on the very first user interaction if browser autoplay blocked initial playback.
+ * Keeps trusted gesture listeners active until AudioContext is confirmed 'running'.
  */
 export function registerFirstGestureAudioUnlock(): () => void {
-  const unlock = () => {
-    void playSplashEntranceSound();
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('touchstart', unlock);
-    window.removeEventListener('keydown', unlock);
+  const events = ['click', 'touchend', 'keydown'] as const;
+
+  const cleanup = () => {
+    events.forEach((evt) =>
+      window.removeEventListener(evt, handleGesture, true),
+    );
   };
 
-  window.addEventListener('pointerdown', unlock, {passive: true});
-  window.addEventListener('touchstart', unlock, {passive: true});
-  window.addEventListener('keydown', unlock, {passive: true});
+  function handleGesture() {
+    const ctx = unlockAudioSync();
+    if (!ctx) return;
 
-  return () => {
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('touchstart', unlock);
-    window.removeEventListener('keydown', unlock);
-  };
+    if (ctx.state === 'running') {
+      if (splashActive && !splashPlayed) {
+        scheduleEntranceStrum(ctx);
+      }
+      cleanup();
+    } else {
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === 'running') {
+            if (splashActive && !splashPlayed) {
+              scheduleEntranceStrum(ctx);
+            }
+            cleanup();
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  events.forEach((evt) =>
+    window.addEventListener(evt, handleGesture, {capture: true, passive: true}),
+  );
+
+  return cleanup;
 }
 
-/**
- * Clean, modern native-app bubble pop when adding a pizza to the cart.
- */
 export async function playAddToCartSound(): Promise<void> {
-  const ctx = getAudioContext();
+  const ctx = unlockAudioSync();
   if (!ctx) return;
 
   if (ctx.state === 'suspended') {
@@ -196,11 +248,8 @@ export async function playAddToCartSound(): Promise<void> {
   osc.stop(now + 0.12);
 }
 
-/**
- * Ultra-subtle soft tactile tick for tab switches.
- */
 export async function playSoftTapSound(): Promise<void> {
-  const ctx = getAudioContext();
+  const ctx = unlockAudioSync();
   if (!ctx) return;
 
   if (ctx.state === 'suspended') {

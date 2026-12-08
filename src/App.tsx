@@ -24,6 +24,7 @@ import type {
 } from './types';
 import {getLimaScheduleStatus} from './utils/limaTime';
 import {
+  markSplashClosed,
   playAddToCartSound,
   playSoftTapSound,
   registerFirstGestureAudioUnlock,
@@ -93,7 +94,10 @@ export default function App() {
   // Slower cinematic splash timer (5.2s) + always-on audio unlock
   useEffect(() => {
     const cleanupAudio = registerFirstGestureAudioUnlock();
-    const timer = window.setTimeout(() => setShowSplash(false), 5200);
+    const timer = window.setTimeout(() => {
+      markSplashClosed();
+      setShowSplash(false);
+    }, 5200);
     return () => {
       cleanupAudio();
       window.clearTimeout(timer);
@@ -294,7 +298,13 @@ export default function App() {
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-[#FAF5EB] pb-24 text-stone-900 transition-colors dark:bg-[#14110F] dark:text-[#F5ECD9] md:pb-12">
-      <SplashScreen visible={showSplash} onSkip={() => setShowSplash(false)} />
+      <SplashScreen
+        visible={showSplash}
+        onSkip={() => {
+          markSplashClosed();
+          setShowSplash(false);
+        }}
+      />
 
       <TopBar
         activeTab={activeTab}
