@@ -1,0 +1,6 @@
+{
+  "name": "PIZZA NOSTRA – Sabores de Italia",
+  "description": "Catálogo virtual y pedidos por WhatsApp de Pizza Nostra en Huancayo, Perú. Hechas con pasión, para momentos inolvidables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
